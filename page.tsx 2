@@ -1,0 +1,107 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { Bell, Bookmark, Calculator, ChevronDown, ClipboardList, FileText, LayoutDashboard, Search, Settings, Sparkles, X, Menu, ArrowUpRight, Clock3, MapPin, Building2, Wallet, Languages } from "lucide-react";
+import { demoTenders } from "@/lib/data";
+import { messages } from "@/lib/i18n";
+import type { Category, Tender } from "@/lib/types";
+
+type Lang = "ru" | "kz";
+type Section = "overview" | "tenders" | "saved" | "analysis" | "documents" | "calculator" | "settings";
+const money = (n: number) => new Intl.NumberFormat("ru-RU").format(n) + " ₸";
+
+export default function Home() {
+  const [lang, setLang] = useState<Lang>("ru");
+  const [section, setSection] = useState<Section>("overview");
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState<"all" | Category>("all");
+  const [saved, setSaved] = useState<string[]>(["DEMO-003"]);
+  const [selected, setSelected] = useState<Tender | null>(null);
+  const [price, setPrice] = useState("2500000");
+  const [cost, setCost] = useState("1900000");
+  const [mobileNav, setMobileNav] = useState(false);
+  const t = messages[lang];
+
+  const filtered = useMemo(() => demoTenders.filter(x => {
+    const matchesQuery = (x.title + " " + x.customer + " " + x.region).toLowerCase().includes(query.toLowerCase());
+    const matchesCategory = category === "all" || x.category === category;
+    const matchesSaved = section !== "saved" || saved.includes(x.id);
+    return matchesQuery && matchesCategory && matchesSaved;
+  }), [query, category, section, saved]);
+
+  const nav: {id: Section; label: string; icon: React.ReactNode}[] = [
+    {id:"overview",label:t.overview,icon:<LayoutDashboard size={18}/>},
+    {id:"tenders",label:t.tenders,icon:<Search size={18}/>},
+    {id:"saved",label:t.saved,icon:<Bookmark size={18}/>},
+    {id:"analysis",label:t.analysis,icon:<Sparkles size={18}/>},
+    {id:"documents",label:t.documents,icon:<FileText size={18}/>},
+    {id:"calculator",label:t.calculator,icon:<Calculator size={18}/>},
+    {id:"settings",label:t.settings,icon:<Settings size={18}/>}
+  ];
+
+  const toggleSaved = (id: string) => setSaved(old => old.includes(id) ? old.filter(x => x !== id) : [...old, id]);
+  const categoryName = (c: Category) => c === "goods" ? t.goods : c === "services" ? t.services : t.works;
+  const statusName = (s: Tender["status"]) => s === "new" ? t.new : s === "closing" ? t.closing : t.active;
+  const profit = Number(price || 0) - Number(cost || 0);
+  const percent = Number(price || 0) > 0 ? profit / Number(price) * 100 : 0;
+
+  return <main className="appShell">
+    <aside className={`sidebar ${mobileNav ? "open" : ""}`}>
+      <div className="brand"><div className="brandMark">TA</div><div><strong>TENDER ASSISTANT</strong><small>KAZAKHSTAN</small></div></div>
+      <div className="workspace"><span className="workspaceDot"/> Кабинет поставщика <ChevronDown size={14}/></div>
+      <div className="navLabel">WORKSPACE</div>
+      <nav>{nav.map(item => <button key={item.id} className={`navItem ${section===item.id?"active":""}`} onClick={()=>{setSection(item.id);setMobileNav(false);}}>{item.icon}<span>{item.label}</span>{item.id==="saved"&&<em>{saved.length}</em>}</button>)}</nav>
+      <div className="sidebarBottom"><div className="helpCard"><div className="helpIcon"><Sparkles size={17}/></div><b>AI-помощник</b><p>Анализируйте закупки быстрее и увереннее.</p><button onClick={()=>setSection("analysis")}>Открыть помощника <ArrowUpRight size={14}/></button></div><div className="profile"><div className="avatar">П</div><div><b>Поставщик</b><small>Демо-организация</small></div><Settings size={16}/></div></div>
+    </aside>
+    {mobileNav && <button className="scrim" onClick={()=>setMobileNav(false)} aria-label="Close menu"/>}
+    <section className="mainArea">
+      <header className="topbar"><button className="mobileMenu iconButton" onClick={()=>setMobileNav(true)}><Menu size={20}/></button><div className="breadcrumb">Рабочее пространство <span>/</span> {nav.find(x=>x.id===section)?.label}</div><div className="topActions"><button className="langButton" onClick={()=>setLang(lang==="ru"?"kz":"ru")}><Languages size={16}/>{lang.toUpperCase()}</button><button className="iconButton notification"><Bell size={18}/><i/></button><div className="topAvatar">П</div></div></header>
+      <div className="content">
+        <div className="pageHeading"><div><div className="eyebrow">{t.greeting}</div><h1>{section==="overview"?t.dashboard:nav.find(x=>x.id===section)?.label}</h1><p>{section==="overview"?t.intro:"Управляйте закупками и рабочими процессами в одном пространстве."}</p></div><div className="dateChip"><Clock3 size={15}/> {new Date().toLocaleDateString(lang==="ru"?"ru-RU":"kk-KZ",{day:"numeric",month:"long",year:"numeric"})}</div></div>
+
+        {section==="overview" && <>
+          <div className="statsGrid">
+            <Stat icon={<Search/>} label={t.found} value="128" note="+12 за неделю" tone="blue"/>
+            <Stat icon={<Bookmark/>} label={t.savedCount} value={String(saved.length+15)} note="Ваша подборка" tone="violet"/>
+            <Stat icon={<ClipboardList/>} label={t.review} value="8" note="Требуют внимания" tone="amber"/>
+            <Stat icon={<Clock3/>} label={t.deadlines} value="3" note="В ближайшие 3 дня" tone="rose"/>
+          </div>
+          <div className="sectionHeader"><div><h2>{t.recent}</h2><p>Подборка по выбранным критериям</p></div><button className="textButton" onClick={()=>setSection("tenders")}>{t.all} <ArrowUpRight size={15}/></button></div>
+          <TenderTable items={demoTenders.slice(0,3)} saved={saved} onSave={toggleSaved} onOpen={setSelected} t={t} categoryName={categoryName} statusName={statusName}/>
+          <div className="bottomGrid"><div className="panel"><div className="panelTitle"><div><h3>Быстрый доступ</h3><p>Основные инструменты</p></div><Sparkles size={18}/></div><div className="quickActions"><button onClick={()=>setSection("tenders")}><Search/><span>Найти закупку</span><ArrowUpRight/></button><button onClick={()=>setSection("analysis")}><Sparkles/><span>Проверить ТС</span><ArrowUpRight/></button><button onClick={()=>setSection("calculator")}><Calculator/><span>Рассчитать прибыль</span><ArrowUpRight/></button></div></div><div className="noticePanel"><div className="noticeIcon"><Bell size={18}/></div><div><b>Демо-режим</b><p>Показатели и закупки на экране вымышлены и используются только для демонстрации интерфейса.</p></div></div></div>
+        </>}
+
+        {(section==="tenders"||section==="saved") && <>
+          <div className="filterPanel"><div className="searchBox"><Search size={18}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder={t.search}/>{query&&<button onClick={()=>setQuery("")}><X size={15}/></button>}</div><select value={category} onChange={e=>setCategory(e.target.value as "all"|Category)}><option value="all">{t.any}</option><option value="goods">{t.goods}</option><option value="services">{t.services}</option><option value="works">{t.works}</option></select><button className="filterButton"><Settings size={16}/> Фильтры</button></div>
+          <div className="resultLine"><b>{filtered.length} закупки</b><span>{t.demo}</span></div>
+          <TenderTable items={filtered} saved={saved} onSave={toggleSaved} onOpen={setSelected} t={t} categoryName={categoryName} statusName={statusName}/>
+          {filtered.length===0&&<div className="emptyState"><Search size={28}/><b>{t.noResults}</b></div>}
+        </>}
+
+        {section==="analysis" && <div className="featurePanel"><div className="featureIcon purple"><Sparkles size={25}/></div><div className="eyebrow">AI WORKSPACE</div><h2>{t.analysisTitle}</h2><p>{t.analysisText}</p><div className="uploadPlaceholder"><FileText size={25}/><b>Загрузка PDF / DOCX</b><span>Интерактивная загрузка подключается на следующем этапе</span><button disabled>Выбрать файл — скоро</button></div><div className="disclaimer">AI-выводы будут носить справочный характер. Каждый вывод должен сопровождаться ссылкой на исходный пункт документа и проверяться поставщиком.</div></div>}
+        {section==="documents" && <div className="featurePanel"><div className="featureIcon blue"><FileText size={25}/></div><div className="eyebrow">DOCUMENT CENTER</div><h2>{t.docsTitle}</h2><p>{t.docsText}</p><div className="placeholderRows"><div><FileText/><span>Шаблоны документов</span><em>В разработке</em></div><div><ClipboardList/><span>Чек-лист заявки</span><em>В разработке</em></div><div><ShieldIcon/><span>Проверка комплектности</span><em>В разработке</em></div></div></div>}
+        {section==="calculator" && <div className="calcLayout"><div className="featurePanel"><div className="featureIcon green"><Calculator size={25}/></div><div className="eyebrow">FINANCE TOOL</div><h2>{t.calcTitle}</h2><p>Введите цену предложения и все расходы, чтобы оценить экономику участия.</p><label className="fieldLabel">{t.price}<div className="moneyInput"><input type="number" value={price} onChange={e=>setPrice(e.target.value)}/><span>₸</span></div></label><label className="fieldLabel">{t.cost}<div className="moneyInput"><input type="number" value={cost} onChange={e=>setCost(e.target.value)}/><span>₸</span></div></label></div><div className="profitCard"><span>РЕЗУЛЬТАТ РАСЧЁТА</span><small>{t.profit}</small><h2 className={profit<0?"negative":""}>{money(profit)}</h2><div className="profitDivider"/><small>{t.margin}</small><strong>{percent.toFixed(1)}%</strong><p>Упрощённая оценка до налогов и иных обязательных платежей. Проверьте актуальные правила расчёта НДС и налогообложения.</p></div></div>}
+        {section==="settings" && <div className="featurePanel"><div className="featureIcon blue"><Settings size={25}/></div><h2>Настройки рабочего пространства</h2><p>Язык интерфейса, профиль организации, уведомления и параметры мониторинга будут доступны здесь.</p><button className="primaryButton" onClick={()=>setLang(lang==="ru"?"kz":"ru")}>Переключить язык: {lang.toUpperCase()}</button></div>}
+        <footer>© 2026 Tender Assistant KZ <span>Прототип 0.2 · Демонстрационные данные</span></footer>
+      </div>
+      <nav className="mobileBottomNav" aria-label="Основная навигация">
+        {([
+          {id:"overview" as Section, icon:<LayoutDashboard size={19}/>, label:lang==="ru"?"Главная":"Басты"},
+          {id:"tenders" as Section, icon:<Search size={19}/>, label:lang==="ru"?"Закупки":"Сатып алу"},
+          {id:"saved" as Section, icon:<Bookmark size={19}/>, label:lang==="ru"?"Избранное":"Таңдаулы"},
+          {id:"analysis" as Section, icon:<Sparkles size={19}/>, label:"AI"},
+          {id:"settings" as Section, icon:<Settings size={19}/>, label:lang==="ru"?"Профиль":"Профиль"}
+        ]).map(item=><button key={item.id} className={section===item.id?"selected":""} onClick={()=>setSection(item.id)}>{item.icon}<span>{item.label}</span>{item.id==="saved"&&saved.length>0&&<i>{saved.length}</i>}</button>)}
+      </nav>
+    </section>
+    {selected&&<div className="modalBackdrop" onClick={()=>setSelected(null)}><div className="detailModal" onClick={e=>e.stopPropagation()}><div className="modalHead"><div><span className="eyebrow">ЗАКУПКА · {selected.id}</span><h2>{selected.title}</h2></div><button className="iconButton" onClick={()=>setSelected(null)}><X/></button></div><div className="detailAmount">{money(selected.amount)}</div><div className="detailGrid"><div><small>{t.customer}</small><b>{selected.customer}</b></div><div><small>{t.region}</small><b>{selected.region}</b></div><div><small>{t.category}</small><b>{categoryName(selected.category)}</b></div><div><small>{t.deadline}</small><b>{selected.deadline}</b></div><div><small>{t.method}</small><b>{selected.method}</b></div><div><small>Статус</small><b>{statusName(selected.status)}</b></div></div><p className="detailDescription">{selected.description}</p><div className="modalActions"><button className="secondaryButton" onClick={()=>toggleSaved(selected.id)}><Bookmark size={16}/>{saved.includes(selected.id)?t.savedLabel:t.save}</button><button className="primaryButton" onClick={()=>{setSelected(null);setSection("analysis")}}><Sparkles size={16}/>AI-анализ (демо)</button></div><div className="disclaimer">Демонстрационные данные. Не использовать для принятия реальных решений или подачи заявки.</div></div></div>}
+  </main>;
+}
+
+function Stat({icon,label,value,note,tone}:{icon:React.ReactNode;label:string;value:string;note:string;tone:string}) {
+  return <div className="statCard"><div className={`statIcon ${tone}`}>{icon}</div><span>{label}</span><strong>{value}</strong><small>{note}</small></div>;
+}
+function TenderTable({items,saved,onSave,onOpen,t,categoryName,statusName}:{items:Tender[];saved:string[];onSave:(id:string)=>void;onOpen:(t:Tender)=>void;t:any;categoryName:(c:Category)=>string;statusName:(s:Tender["status"])=>string}) {
+  return <div className="tenderList">{items.map(item=><article className="tenderCard" key={item.id}><div className="tenderMain"><div className="tenderMeta"><span className={`status ${item.status}`}>{statusName(item.status)}</span><span className="tenderId">{item.id}</span><span className="categoryPill">{categoryName(item.category)}</span></div><h3>{item.title}</h3><div className="tenderInfo"><span><Building2 size={14}/>{item.customer}</span><span><MapPin size={14}/>{item.region}</span><span><Clock3 size={14}/>{t.deadline}: {item.deadline}</span></div></div><div className="tenderSide"><strong>{new Intl.NumberFormat("ru-RU").format(item.amount)} ₸</strong><div><button className="saveButton" onClick={()=>onSave(item.id)} title={t.save}><Bookmark size={17} fill={saved.includes(item.id)?"currentColor":"none"}/></button><button className="detailsButton" onClick={()=>onOpen(item)}>{t.details}<ArrowUpRight size={14}/></button></div></div></article>)}</div>;
+}
+function ShieldIcon(){return <ClipboardList/>}
